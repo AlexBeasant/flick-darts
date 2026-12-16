@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#1a0c0d"><title>Flick darts</title>
-<meta name="claude:search" content="A darts game for your phone: aim on a full dartboard, then flick the dart up the screen to throw, or throw with the phone itself using its motion sensors. Play 501 solo or pass-and-play with a friend, with a double to finish. After each throw it shows how your speed and angle compared with your normal throw, so you can work on consistency. Like pub darts or a darts simulator.">
+<meta name="claude:search" content="A darts game for your phone: aim on a full dartboard (or hide the aim marker in pro mode), then flick the dart up the screen to throw, or throw with the phone itself using its motion sensors. Play 501 solo or pass-and-play with a friend, with a double to finish. After each throw it shows how your speed and angle compared with your normal throw, so you can work on consistency. Like pub darts or a darts simulator.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
@@ -42,7 +42,9 @@ button[aria-pressed=true]{background:var(--ink);color:#1a0c0d;border-color:var(-
 #hint{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:13px;color:var(--mute);margin:0;padding:0 8px}
 .bar{display:flex;gap:6px;align-items:center;justify-content:space-between}
 .seg{display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:2px}
-.seg button{border:0;background:none;min-height:40px;padding:0 12px}
+.seg button{border:0;background:none;min-height:40px;padding:0 10px}
+#pro{padding:0 12px;min-width:88px}
+#pro.on{background:var(--red);border-color:var(--red)}
 .seg button[aria-pressed=true]{background:var(--ink);color:#1a0c0d}
 #win{position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.65);padding:16px}
 #win div{background:#2a1214;border:1px solid var(--line);border-radius:18px;padding:24px 28px;text-align:center;max-width:340px}
@@ -62,6 +64,7 @@ button[aria-pressed=true]{background:var(--ink);color:#1a0c0d;border-color:var(-
 <nav class="bar">
 <div class="seg" role="group" aria-label="Throw style"><button id="mSwipe">Swipe</button><button id="mMotion">Motion</button></div>
 <div class="seg" role="group" aria-label="Players"><button id="n1" aria-label="1 player">1P</button><button id="n2" aria-label="2 players">2P</button></div>
+<button id="pro" aria-label="Switch between beginner and pro aiming">Beginner</button>
 </nav>
 </div>
 <div id="win" hidden><div><h2>Game shot!</h2><p id="wtext"></p><button id="again">Play again</button></div></div>
@@ -81,7 +84,7 @@ let S,busy=false;
 
 function loadCal(){try{const c=JSON.parse(localStorage.getItem('fd-cal'))||{swipe:null,motion:null};if(c.motion&&!c.motion.u)c.motion=null;return c}catch(_){return{swipe:null,motion:null}}}
 function saveCal(){try{localStorage.setItem('fd-cal',JSON.stringify(S.cal))}catch(_){}}
-function fresh(n,keep){return{n,players:Array.from({length:n},(_,i)=>({name:n===1?'You':'Player '+(i+1),score:501})),cur:0,visit:[],start:501,mode:keep?.mode||'swipe',cal:keep?.cal||loadCal(),warm:[],hist:keep?.hist||{swipe:[],motion:[]},stuck:[],aim:{x:0,y:103},over:null}}
+function fresh(n,keep){return{n,players:Array.from({length:n},(_,i)=>({name:n===1?'You':'Player '+(i+1),score:501})),cur:0,visit:[],start:501,mode:keep?.mode||'swipe',cal:keep?.cal||loadCal(),warm:[],hist:keep?.hist||{swipe:[],motion:[]},stuck:[],aim:{x:0,y:103},over:null,pro:keep?keep.pro:(()=>{try{return localStorage.getItem('fd-pro')==='1'}catch(_){return false}})()}}
 
 /* ---------- geometry ---------- */
 let W=0,H=0,dpr=1,cx=0,cy=0,sc=1,boardImg=null;
@@ -114,14 +117,14 @@ function drawStuck(d){const[px,py]=P(d.x,d.y),u=Math.max(4,sc*8),ex=px+u*.7,ey=p
  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(px,py,1.4,0,7);ctx.fill()}
 function drawReticle(a){const[px,py]=P(a.x,a.y),r=Math.max(8,7*sc);ctx.lineWidth=4;ctx.strokeStyle='rgba(0,0,0,.6)';ctx.beginPath();ctx.arc(px,py,r,0,7);ctx.stroke();ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.beginPath();ctx.arc(px,py,r,0,7);ctx.moveTo(px-r-5,py);ctx.lineTo(px-r+3,py);ctx.moveTo(px+r-3,py);ctx.lineTo(px+r+5,py);ctx.moveTo(px,py-r-5);ctx.lineTo(px,py-r+3);ctx.moveTo(px,py+r-3);ctx.lineTo(px,py+r+5);ctx.stroke();
  const t=hitAt(S.aim.x,S.aim.y).label;ctx.font='600 13px Barlow,sans-serif';const w=ctx.measureText(t).width+12;ctx.fillStyle='rgba(10,6,6,.85)';ctx.beginPath();ctx.roundRect(px-w/2,py-r-30,w,20,6);ctx.fill();ctx.fillStyle='#f5ecd9';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,px,py-r-20)}
-function frame(t){ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);if(boardImg)ctx.drawImage(boardImg,0,0);ctx.setTransform(dpr,0,0,dpr,0,0);S.stuck.forEach(drawStuck);if(!S.over)drawReticle(aimNow(t));requestAnimationFrame(frame)}
+function frame(t){ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);if(boardImg)ctx.drawImage(boardImg,0,0);ctx.setTransform(dpr,0,0,dpr,0,0);S.stuck.forEach(drawStuck);if(!S.over&&(!S.pro||aiming||t<showUntil)){if(S.pro)ctx.globalAlpha=aiming?1:Math.max(0,(showUntil-t)/700);drawReticle(aimNow(t));ctx.globalAlpha=1}requestAnimationFrame(frame)}
 
 /* ---------- aiming ---------- */
-let aiming=false;
+let aiming=false,showUntil=0;
 function setAim(e){const r=cv.getBoundingClientRect(),off=e.pointerType==='touch'?48:0;let x=(e.clientX-r.left-cx)/sc,y=-(e.clientY-off-r.top-cy)/sc;const m=Math.hypot(x,y);if(m>178){x*=178/m;y*=178/m}S.aim={x,y}}
 cv.addEventListener('pointerdown',e=>{aiming=true;cv.setPointerCapture(e.pointerId);setAim(e)});
 cv.addEventListener('pointermove',e=>{if(aiming)setAim(e)});
-['pointerup','pointercancel'].forEach(k=>cv.addEventListener(k,()=>aiming=false));
+['pointerup','pointercancel'].forEach(k=>cv.addEventListener(k,()=>{aiming=false;showUntil=performance.now()+700}));
 
 /* ---------- motion sensors ---------- */
 const ms=[];let motionSeen=false,listening=false;
@@ -196,19 +199,20 @@ function showFb(h,i){$('hit').textContent=h.label;
 /* ---------- ui ---------- */
 let fT;function flash(t,ms){const b=$('banner');b.textContent=t;b.hidden=false;clearTimeout(fT);fT=setTimeout(()=>b.hidden=true,ms)}
 function hint(t){$('hint').textContent=t}
-function baseHint(){hint(S.mode==='swipe'?'Drag on the board to aim · flick the dart up to throw':'Tap the board to aim, hold still until the oche glows, then throw')}
+function baseHint(){hint(S.mode==='swipe'?S.pro?'Pro · drag to aim, flick the dart up':'Drag on the board to aim · flick the dart up to throw':S.pro?'Pro · tap to aim, still till it glows, throw':'Tap the board to aim, hold still until the oche glows, then throw')}
 function out(s){return s===50?'Out: Bull':(s<=40&&s%2===0&&s>0)?'Out: D'+s/2:''}
 function render(){
  $('scores').innerHTML=S.players.map((p,i)=>{const on=i===S.cur,v=on&&S.visit.length?S.visit.map(x=>x.label).join(' · ')+' = '+S.visit.reduce((t,x)=>t+x.val,0):(out(p.score)||(on?'To throw':'&nbsp;'));return`<div class="p${on?' on':''}" style="--pc:${PC[i]}"><span class="nm"><i></i>${p.name}</span><b class="sc">${p.score}</b><span class="vs">${v}</span></div>`}).join('');
  zone.style.setProperty('--pc',PC[S.cur]);dartEl.style.setProperty('--pc',PC[S.cur]);
  $('mSwipe').setAttribute('aria-pressed',S.mode==='swipe');$('mMotion').setAttribute('aria-pressed',S.mode==='motion');
- $('n1').setAttribute('aria-pressed',S.n===1);$('n2').setAttribute('aria-pressed',S.n===2);
+ $('n1').setAttribute('aria-pressed',S.n===1);$('pro').textContent=S.pro?'Pro':'Beginner';$('pro').classList.toggle('on',!!S.pro);$('n2').setAttribute('aria-pressed',S.n===2);
  const h=S.hist[S.mode];$('strip').querySelectorAll('.d').forEach(d=>d.remove());
  h.forEach((p,i)=>{const d=document.createElement('span');d.className='d';d.style.left=Math.max(2,Math.min(98,(p-.85)/.3*100))+'%';d.style.opacity=.25+.75*(i+1)/h.length;if(i===h.length-1)d.style.background=PC[S.cur];$('strip').append(d)})}
 function setMode(m){armed=false;cap=null;readyShown=null;zone.classList.remove('ready');if(S.mode!==m){S.mode=m;S.warm=[];mvec=[];S.stuck=S.stuck.filter(d=>!d.w)}baseHint();render();if(!S.cal[m])$('det').innerHTML='<b>Warm-up:</b> throw 3 darts naturally so the game learns your normal throw.'}
 function newGame(n){S=fresh(n,S);$('win').hidden=true;$('hit').textContent='–';if(S.cal[S.mode])$('det').innerHTML='Aim, then throw your normal throw. Finish on a double.';else $('det').innerHTML='<b>Warm-up:</b> throw 3 darts naturally so the game learns your normal throw.';baseHint();render()}
 function showWin(){const p=S.players[S.over.p];$('wtext').textContent=(S.n===1?'You checked out':p.name+' checks out')+' on '+S.over.last+'.';$('win').hidden=false}
 
+$('pro').onclick=()=>{S.pro=!S.pro;try{localStorage.setItem('fd-pro',S.pro?'1':'')}catch(_){}flash(S.pro?'Pro: no aim marker':'Beginner: aim marker on',1200);baseHint();render()};
 $('mSwipe').onclick=()=>setMode('swipe');
 $('mMotion').onclick=()=>enableMotion();
 $('n1').onclick=()=>newGame(1);$('n2').onclick=()=>newGame(2);
