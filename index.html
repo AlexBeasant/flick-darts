@@ -11,7 +11,7 @@ html,body{height:100%}
 body{background:radial-gradient(130% 75% at 50% 32%,var(--wall2),var(--wall) 72%) var(--wall);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif;overflow:hidden}
 .app{height:100%;max-width:620px;margin:0 auto;display:flex;flex-direction:column;gap:8px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));padding-bottom:max(8px,env(safe-area-inset-bottom,0px));padding-top:env(safe-area-inset-top,0px)}
 header{display:flex;align-items:center;gap:10px;min-height:48px}
-.brand{font:700 24px/1 "Barlow Condensed",sans-serif;letter-spacing:.01em;margin-right:auto}
+.brand{font:700 24px/1 "Barlow Condensed",sans-serif;letter-spacing:.01em;margin-right:auto;white-space:nowrap}
 button{font:600 15px Barlow,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
 button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 button[aria-pressed=true]{background:var(--ink);color:#1a0c0d;border-color:var(--ink)}
@@ -40,7 +40,7 @@ button[aria-pressed=true]{background:var(--ink);color:#1a0c0d;border-color:var(-
 #zone .oche{position:absolute;top:4px;left:10px;font:600 13px Barlow Condensed,sans-serif;color:var(--red)}
 #dart{height:104px;width:auto;transform-origin:50% 0;pointer-events:none;filter:drop-shadow(0 6px 6px rgba(0,0,0,.5))}
 #hint{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:13px;color:var(--mute);margin:0;padding:0 8px}
-.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.bar #recal{margin-left:auto}
+.bar{display:flex;gap:6px;align-items:center;justify-content:space-between}
 .seg{display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:2px}
 .seg button{border:0;background:none;min-height:40px;padding:0 12px}
 .seg button[aria-pressed=true]{background:var(--ink);color:#1a0c0d}
@@ -52,7 +52,7 @@ button[aria-pressed=true]{background:var(--ink);color:#1a0c0d;border-color:var(-
 </style>
 
 </head><body style="margin:0"><div class="app">
-<header><span class="brand">Flick darts</span><button id="newg">New game</button></header>
+<header><span class="brand">Flick darts</span><button id="recal" aria-label="Redo the warm-up">Warm-up</button><button id="newg">New game</button></header>
 <section id="scores"></section>
 <div id="wrap"><canvas id="cv" aria-label="Dartboard. Drag or tap to aim."></canvas><div id="banner" hidden></div></div>
 <div id="fb"><div id="hit">–</div><div id="det">Warm-up: throw 3 darts naturally so the game learns your normal throw.</div><div class="strip" id="strip"><span class="band"></span><span class="mid"></span></div><div class="cap"><span>slow</span><span>speed vs your normal</span><span>fast</span></div></div>
@@ -62,7 +62,6 @@ button[aria-pressed=true]{background:var(--ink);color:#1a0c0d;border-color:var(-
 <nav class="bar">
 <div class="seg" role="group" aria-label="Throw style"><button id="mSwipe">Swipe</button><button id="mMotion">Motion</button></div>
 <div class="seg" role="group" aria-label="Players"><button id="n1" aria-label="1 player">1P</button><button id="n2" aria-label="2 players">2P</button></div>
-<button id="recal" aria-label="Redo the warm-up">Warm-up</button>
 </nav>
 </div>
 <div id="win" hidden><div><h2>Game shot!</h2><p id="wtext"></p><button id="again">Play again</button></div></div>
@@ -214,7 +213,7 @@ $('mSwipe').onclick=()=>setMode('swipe');
 $('mMotion').onclick=()=>enableMotion();
 $('n1').onclick=()=>newGame(1);$('n2').onclick=()=>newGame(2);
 $('newg').onclick=()=>newGame(S.n);$('again').onclick=()=>newGame(S.n);
-$('recal').onclick=()=>{S.cal[S.mode]=null;S.warm=[];mvec=[];S.hist[S.mode]=[];saveCal();$('hit').textContent='–';$('det').innerHTML='<b>Warm-up:</b> throw 3 darts naturally so the game learns your normal throw.';render()};
+$('recal').onclick=()=>{flash('Warm-up: 3 practice throws',1200);S.cal[S.mode]=null;S.warm=[];mvec=[];S.hist[S.mode]=[];saveCal();$('hit').textContent='–';$('det').innerHTML='<b>Warm-up:</b> throw 3 darts naturally so the game learns your normal throw.';render()};
 
 function start(d){S=d&&d.players?d:fresh(1);size();baseHint();render();
  if(!S.cal[S.mode])$('det').innerHTML='<b>Warm-up:</b> throw 3 darts naturally so the game learns your normal throw.';
