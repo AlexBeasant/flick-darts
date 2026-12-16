@@ -35,6 +35,7 @@ button[aria-pressed=true]{background:var(--ink);color:#1a0c0d;border-color:var(-
 .strip .d{position:absolute;top:4px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--ink)}
 .cap{grid-column:1/-1;font-size:13px;color:var(--mute);display:flex;justify-content:space-between}
 #zone{height:132px;flex:none;position:relative;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none;border-top:3px solid var(--red);background:linear-gradient(rgba(0,0,0,.28),rgba(0,0,0,.05));border-radius:0 0 12px 12px;cursor:grab}
+#zone.ready{background:linear-gradient(color-mix(in srgb,var(--grn) 40%,transparent),rgba(0,0,0,.05));border-top-color:var(--grn)}
 #zone.hold{background:linear-gradient(color-mix(in srgb,var(--pc) 22%,transparent),rgba(0,0,0,.05))}
 #zone .oche{position:absolute;top:4px;left:10px;font:600 13px Barlow Condensed,sans-serif;color:var(--red)}
 #dart{height:104px;width:auto;transform-origin:50% 0;pointer-events:none;filter:drop-shadow(0 6px 6px rgba(0,0,0,.5))}
@@ -125,7 +126,15 @@ cv.addEventListener('pointermove',e=>{if(aiming)setAim(e)});
 
 /* ---------- motion sensors ---------- */
 const ms=[];let motionSeen=false,listening=false;
-function onMotion(e){const r=e.rotationRate;if(!r||r.beta==null)return;motionSeen=true;const now=performance.now();ms.push({t:now,a:r.alpha||0,b:r.beta||0,g:r.gamma||0});while(ms.length&&ms[0].t<now-1500)ms.shift()}
+let armed=false,stillSince=0,cap=null,cool=0,readyShown=null,grav=null;
+function setReady(x){if(readyShown===x)return;readyShown=x;zone.classList.toggle('ready',x);if(S.mode==='motion')hint(x?'Ready. Throw!':'Hold the phone still for a moment…')}
+function onMotion(e){const r=e.rotationRate;if(!r||r.beta==null)return;motionSeen=true;const now=performance.now(),a=r.alpha||0,b=r.beta||0,g=r.gamma||0;ms.push({t:now,a,b,g});while(ms.length&&ms[0].t<now-1500)ms.shift();
+ if(S.mode!=='motion')return;const n=Math.hypot(a,b,g),G=e.accelerationIncludingGravity;
+ if(G&&G.x!=null&&n<60){const v=[G.x,G.y,G.z];grav=grav?grav.map((x,i)=>x*.85+v[i]*.15):v}
+ if(cap){if(n>cap.m){cap.m=n;cap.v=[b,g,a]}if(now-cap.t0>=350){const c=cap;cap=null;cool=now+1200;motionThrow(c.m,c.v,c.gv)}return}
+ if(!armed){if(busy||S.over||now<cool||!$('win').hidden){stillSince=0;setReady(false);return}
+  if(n<60){if(!stillSince)stillSince=now;if(now-stillSince>350){armed=true;setReady(true)}}else stillSince=0;return}
+ if(n>300){armed=false;stillSince=0;cap={t0:now,m:n,v:[b,g,a],gv:grav};setReady(false)}}
 async function enableMotion(){
  try{if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){const p=await DeviceMotionEvent.requestPermission();if(p!=='granted')throw 0}}catch(_){return motionFail()}
  if(!listening){addEventListener('devicemotion',onMotion);listening=true}
@@ -134,9 +143,9 @@ function motionFail(){setMode('swipe');flash('Motion sensors blocked here',1800)
 
 /* ---------- throwing ---------- */
 let pts=[],holding=false,tx=0,ty=0;
-zone.addEventListener('pointerdown',e=>{if(busy||S.over)return;holding=true;zone.setPointerCapture(e.pointerId);pts=[{x:e.clientX,y:e.clientY,t:e.timeStamp}];zone.classList.add('hold')});
+zone.addEventListener('pointerdown',e=>{if(busy||S.over||S.mode!=='swipe')return;holding=true;zone.setPointerCapture(e.pointerId);pts=[{x:e.clientX,y:e.clientY,t:e.timeStamp}];zone.classList.add('hold')});
 zone.addEventListener('pointermove',e=>{if(!holding)return;const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];evs.forEach(v=>pts.push({x:v.clientX,y:v.clientY,t:v.timeStamp}));if(S.mode==='swipe'){tx=e.clientX-pts[0].x;ty=Math.min(40,e.clientY-pts[0].y);dartEl.style.transform=`translate(${tx}px,${ty}px)`}});
-zone.addEventListener('pointerup',e=>{if(!holding)return;holding=false;zone.classList.remove('hold');pts.push({x:e.clientX,y:e.clientY,t:e.timeStamp});S.mode==='swipe'?releaseSwipe():releaseMotion()});
+zone.addEventListener('pointerup',e=>{if(!holding)return;holding=false;zone.classList.remove('hold');pts.push({x:e.clientX,y:e.clientY,t:e.timeStamp});releaseSwipe()});
 zone.addEventListener('pointercancel',()=>{holding=false;zone.classList.remove('hold');resetDart()});
 function resetDart(){tx=ty=0;dartEl.style.transform=''}
 function releaseSwipe(){const end=pts[pts.length-1];let i=pts.length-1;while(i>0&&end.t-pts[i-1].t<=80)i--;const st=pts[i],dt=Math.max(end.t-st.t,8),vx=(end.x-st.x)/dt,vy=(st.y-end.y)/dt;
@@ -145,14 +154,12 @@ function releaseSwipe(){const end=pts[pts.length-1];let i=pts.length-1;while(i>0
 const dot=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2],nrm=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l)},cross=(p,q)=>[p[1]*q[2]-p[2]*q[1],p[2]*q[0]-p[0]*q[2],p[0]*q[1]-p[1]*q[0]];
 function perp(u){let c=cross(u,[0,0,1]);if(Math.hypot(...c)<.3)c=cross(u,[0,1,0]);return nrm(c)}
 let mvec=[];
-function releaseMotion(){const now=performance.now(),w=ms.filter(s=>s.t>now-400);
- if(w.length<4){hint('No sensor data. Hold the phone like a dart, thumb on the oche, and throw.');return}
- let pk=w[0],m=0;w.forEach(s=>{const n=Math.hypot(s.a,s.b,s.g);if(n>m){m=n;pk=s}});
- if(m<150){hint('Too gentle. Throw with a proper wrist flick and let go as you release.');return}
- const v=[pk.a,pk.b,pk.g],cal=S.cal.motion;let ang=0;
- if(cal&&cal.u){let d=dot(v,cal.u);const sg=d<0?-1:1;ang=Math.atan2(sg*dot(v,perp(cal.u)),Math.abs(d))*180/Math.PI}
+function motionThrow(m,v,gv){if(busy||S.over)return;
+ const cal=S.cal.motion;let ang=0;
+ if(cal&&cal.u){const u=cal.u,d=dot(v,u),sg=d<0?-1:1;let ax=perp(u);
+  if(gv){const gp=gv.map((x,i)=>x-dot(gv,u)*u[i]);if(Math.hypot(...gp)>3)ax=nrm(gp)}
+  ang=Math.atan2(sg*dot(v,ax),Math.abs(d))*180/Math.PI}
  else mvec.push(v);
- const hz=Math.round(ms.length/1.5);$('hint').textContent=`Any grip works · sensor at about ${hz} readings a second`;
  throwDart(m/100,ang)}
 function learnAxis(){if(!mvec.length)return null;const f=mvec[0];const sum=mvec.reduce((t,v)=>{const sg=dot(v,f)<0?-1:1;return t.map((x,i)=>x+sg*v[i])},[0,0,0]);mvec=[];return nrm(sum)}
 
@@ -190,7 +197,7 @@ function showFb(h,i){$('hit').textContent=h.label;
 /* ---------- ui ---------- */
 let fT;function flash(t,ms){const b=$('banner');b.textContent=t;b.hidden=false;clearTimeout(fT);fT=setTimeout(()=>b.hidden=true,ms)}
 function hint(t){$('hint').textContent=t}
-function baseHint(){hint(S.mode==='swipe'?'Drag on the board to aim · flick the dart up to throw':'Tap the board to aim · thumb on the oche, throw however you hold the phone, lift your thumb as you let go')}
+function baseHint(){hint(S.mode==='swipe'?'Drag on the board to aim · flick the dart up to throw':'Tap the board to aim, hold still until the oche glows, then throw')}
 function out(s){return s===50?'Out: Bull':(s<=40&&s%2===0&&s>0)?'Out: D'+s/2:''}
 function render(){
  $('scores').innerHTML=S.players.map((p,i)=>{const on=i===S.cur,v=on&&S.visit.length?S.visit.map(x=>x.label).join(' · ')+' = '+S.visit.reduce((t,x)=>t+x.val,0):(out(p.score)||(on?'To throw':'&nbsp;'));return`<div class="p${on?' on':''}" style="--pc:${PC[i]}"><span class="nm"><i></i>${p.name}</span><b class="sc">${p.score}</b><span class="vs">${v}</span></div>`}).join('');
@@ -199,7 +206,7 @@ function render(){
  $('n1').setAttribute('aria-pressed',S.n===1);$('n2').setAttribute('aria-pressed',S.n===2);
  const h=S.hist[S.mode];$('strip').querySelectorAll('.d').forEach(d=>d.remove());
  h.forEach((p,i)=>{const d=document.createElement('span');d.className='d';d.style.left=Math.max(2,Math.min(98,(p-.85)/.3*100))+'%';d.style.opacity=.25+.75*(i+1)/h.length;if(i===h.length-1)d.style.background=PC[S.cur];$('strip').append(d)})}
-function setMode(m){if(S.mode!==m){S.mode=m;S.warm=[];mvec=[];S.stuck=S.stuck.filter(d=>!d.w)}baseHint();render();if(!S.cal[m])$('det').innerHTML='<b>Warm-up:</b> throw 3 darts naturally so the game learns your normal throw.'}
+function setMode(m){armed=false;cap=null;readyShown=null;zone.classList.remove('ready');if(S.mode!==m){S.mode=m;S.warm=[];mvec=[];S.stuck=S.stuck.filter(d=>!d.w)}baseHint();render();if(!S.cal[m])$('det').innerHTML='<b>Warm-up:</b> throw 3 darts naturally so the game learns your normal throw.'}
 function newGame(n){S=fresh(n,S);$('win').hidden=true;$('hit').textContent='–';if(S.cal[S.mode])$('det').innerHTML='Aim, then throw your normal throw. Finish on a double.';else $('det').innerHTML='<b>Warm-up:</b> throw 3 darts naturally so the game learns your normal throw.';baseHint();render()}
 function showWin(){const p=S.players[S.over.p];$('wtext').textContent=(S.n===1?'You checked out':p.name+' checks out')+' on '+S.over.last+'.';$('win').hidden=false}
 
